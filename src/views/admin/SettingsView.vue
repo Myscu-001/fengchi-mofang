@@ -195,7 +195,7 @@
             </h2>
             <div class="flex gap-2">
               <UiButton size="sm" variant="ghost" @click="resetRanks">恢复默认</UiButton>
-              <UiButton size="sm" variant="outline" :loading="savingKey === 'cube.ranks'" @click="saveRanksSection">
+              <UiButton size="sm" variant="outline" :loading="savingRanks" @click="saveRanksSection">
                 保存本节
               </UiButton>
             </div>
@@ -204,21 +204,40 @@
             段位按各项目「最佳平均成绩 (Ao5)」自动评定：填写达到该段位所需的秒数上限，数值越小代表水平越高。保存后立即在统计分析与学员档案生效。
           </p>
 
+          <div class="mt-4 flex flex-wrap items-center gap-2">
+            <UiButton size="sm" variant="secondary" @click="openProjectEditor()">
+              <template #icon><Plus class="size-3.5" /></template>新增项目
+            </UiButton>
+            <span class="text-[12px] text-ink-400">项目改名/改色请直接编辑卡片标题；删除项目与段位均有二次确认。</span>
+          </div>
+
           <div class="mt-4 grid gap-4 lg:grid-cols-2">
             <div
-              v-for="proj in CUBE_PROJECTS"
-              :key="proj.value"
+              v-for="proj in localProjects"
+              :key="proj._uid || proj.value"
               class="rounded-xl border border-ink-200 p-4"
             >
-              <div class="mb-3 flex items-center justify-between">
-                <h3 class="flex items-center gap-2 text-[14px] font-semibold text-ink-800">
-                  <span class="inline-block h-3 w-3 rounded-full" :style="{ backgroundColor: proj.color }"></span>
-                  {{ proj.label }}
-                  <span class="text-[12px] font-normal text-ink-400">{{ proj.short }}</span>
-                </h3>
-                <UiButton size="sm" variant="ghost" @click="addTier(proj.value)">
-                  <template #icon><Plus class="size-3.5" /></template>添加段位
-                </UiButton>
+              <div class="mb-3 flex items-start justify-between gap-2">
+                <div class="flex min-w-0 flex-1 items-center gap-2">
+                  <input
+                    v-model="proj.color"
+                    type="color"
+                    class="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-ink-200 bg-white p-0.5"
+                    title="项目颜色"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <input v-model="proj.label" class="fc-input w-full" placeholder="项目名称（如 六阶）" />
+                    <input v-model="proj.short" class="fc-input mt-1.5 w-full" placeholder="简称（如 6×6）" />
+                  </div>
+                </div>
+                <div class="flex shrink-0 gap-1">
+                  <UiButton size="sm" variant="ghost" title="添加段位" @click="addTier(proj.value)">
+                    <template #icon><Plus class="size-3.5" /></template>
+                  </UiButton>
+                  <UiButton size="sm" variant="ghost" title="删除项目" @click="askDelete('project', proj)">
+                    <template #icon><Trash2 class="size-3.5 text-red-500" /></template>
+                  </UiButton>
+                </div>
               </div>
 
               <div class="space-y-2.5">
@@ -245,16 +264,65 @@
                     class="h-9 w-10 cursor-pointer rounded-lg border border-ink-200 bg-white p-0.5"
                     title="段位颜色"
                   />
-                  <UiButton size="sm" variant="ghost" class="ml-auto" @click="ranks[proj.value].splice(i, 1)">
+                  <UiButton size="sm" variant="ghost" class="ml-auto" title="删除段位" @click="askDelete('tier', proj, i)">
                     <template #icon><Trash2 class="size-3.5 text-red-500" /></template>
                   </UiButton>
                 </div>
                 <p v-if="!ranks[proj.value]?.length" class="py-2 text-center text-[12.5px] text-ink-400">
-                  暂无段位，点击「添加段位」开始
+                  暂无段位，点击卡片右上角的「＋」添加
                 </p>
               </div>
+              <p class="mt-2 text-[11px] text-ink-400">标识：<code>{{ proj.value }}</code>（创建后不可改，用于关联已有成绩）</p>
             </div>
           </div>
+
+          <!-- 新增项目弹层 -->
+          <UiSheet
+            :open="projectEditorOpen"
+            title="新增魔方项目"
+            subtitle="创建一个新项目，保存后全站下拉、统计与档案都会出现"
+            @close="projectEditorOpen = false"
+          >
+            <div class="mx-auto max-w-md space-y-4 px-5 py-5">
+              <div>
+                <label class="mb-1.5 block text-[13px] font-medium text-ink-700">项目名称</label>
+                <input v-model="newProject.label" class="fc-input w-full" placeholder="如：六阶 / 移棱 / 枫叶" />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-[13px] font-medium text-ink-700">简称</label>
+                <input v-model="newProject.short" class="fc-input w-full" placeholder="如：6×6 / MEGA / MAPLE" />
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-[13px] font-medium text-ink-700">标识颜色</span>
+                <input v-model="newProject.color" type="color" class="h-10 w-14 cursor-pointer rounded-lg border border-ink-200 bg-white p-0.5" />
+              </div>
+              <p class="rounded-lg bg-ink-50 p-3 text-[12px] text-ink-500">
+                项目标识会自动生成，创建后不可修改，避免切断已有成绩记录的关联。
+              </p>
+              <div class="flex justify-end gap-2 pt-2">
+                <UiButton size="sm" variant="ghost" @click="projectEditorOpen = false">取消</UiButton>
+                <UiButton size="sm" variant="primary" @click="confirmAddProject">创建项目</UiButton>
+              </div>
+            </div>
+          </UiSheet>
+
+          <!-- 删除二次确认弹层（项目 / 段位共用） -->
+          <UiSheet
+            :open="confirmOpen"
+            :title="confirmTitle"
+            :subtitle="confirmDesc"
+            @close="closeConfirm"
+          >
+            <div class="mx-auto max-w-md px-5 py-5">
+              <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-[13px] leading-relaxed text-red-700">
+                {{ confirmWarning }}
+              </div>
+              <div class="mt-5 flex justify-end gap-2">
+                <UiButton size="sm" variant="outline" @click="closeConfirm">取消</UiButton>
+                <UiButton size="sm" variant="danger" @click="doDelete">确认删除</UiButton>
+              </div>
+            </div>
+          </UiSheet>
         </section>
 
         <!-- 错误监控 -->
@@ -307,7 +375,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   Activity,
   Award,
@@ -325,8 +393,15 @@ import PageHeader from '@/components/PageHeader.vue'
 import UiButton from '@/components/UiButton.vue'
 import UiField from '@/components/UiField.vue'
 import UiLoading from '@/components/UiLoading.vue'
+import UiSheet from '@/components/UiSheet.vue'
 import { listSettings, saveSetting } from '@/api/settings'
 import { CUBE_PROJECTS } from '@/lib/dict'
+import {
+  ensureProjectsLoaded,
+  saveProjects,
+  nextProjectValue,
+  cloneDefaultProjects,
+} from '@/lib/projects'
 import { ensureRanksLoaded, saveRanks, DEFAULT_RANKS } from '@/lib/ranks'
 import { loadMonitorConfig } from '@/lib/monitor'
 import { recordAudit } from '@/lib/audit'
@@ -347,10 +422,40 @@ const baseline = reactive({ students: 0, coaches: 0, lessons: 0, years: 0 })
 const ranks = reactive({})
 const monitor = reactive({ enabled: true, webhook: '', format: 'wecom' })
 
+/* ---------- 魔方项目 / 段位编辑状态 ---------- */
+const localProjects = ref([]) // 本地编辑副本，点「保存本节」才真正落盘
+const savingRanks = ref(false)
+const projectEditorOpen = ref(false)
+const newProject = reactive({ label: '', short: '', color: '#93BC37' })
+const confirmOpen = ref(false)
+const confirmState = ref({ kind: '', project: null, tierIndex: -1, tierName: '' })
+
+const confirmTitle = computed(() =>
+  confirmState.value.kind === 'project'
+    ? `删除项目「${confirmState.value.project?.label || ''}」？`
+    : `删除段位「${confirmState.value.tierName || '未命名'}」？`,
+)
+const confirmDesc = computed(() =>
+  confirmState.value.kind === 'project'
+    ? '项目将从全站下拉、统计与学员档案中移除（已有成绩记录不会被删除）'
+    : '该段位将从该项目的段位体系中移除，学员段位评定会随之调整',
+)
+const confirmWarning = computed(() =>
+  confirmState.value.kind === 'project'
+    ? `删除「${confirmState.value.project?.label || ''}」后，该项目下的 ${ranks[confirmState.value.project?.value]?.length || 0} 个段位配置会一并移除。已录入的成绩记录仍保留在数据库中，但该项目不再出现在统计与档案的项目列表里。此操作不可撤销，请在点击「保存本节」前确认。`
+    : '段位删除后，已达成的学员将按剩余段位重新评定。请确认不再需要这个段位。',
+)
+
 function buildLocalRanks(src) {
-  for (const p of CUBE_PROJECTS) {
-    ranks[p.value] = (src[p.value] || []).map((t) => ({ ...t }))
+  // 先清掉旧键，避免删除项目后残留幽灵段位
+  for (const k of Object.keys(ranks)) delete ranks[k]
+  for (const p of localProjects.value) {
+    ranks[p.value] = (src[p.value] || []).map((t) => ({ ...t, key: t.key || `r${Math.random().toString(36).slice(2, 8)}` }))
   }
+}
+
+function buildLocalProjects() {
+  localProjects.value = CUBE_PROJECTS.map((p) => ({ ...p }))
 }
 
 async function load() {
@@ -364,6 +469,8 @@ async function load() {
     highlights.value = map['home.highlights']?.items || []
     Object.assign(baseline, map['stats.baseline'] || {})
     Object.assign(monitor, map['monitor.config'] || {})
+    await ensureProjectsLoaded()
+    buildLocalProjects()
     buildLocalRanks(await ensureRanksLoaded())
   } catch (err) {
     toast.error(err.message)
@@ -374,24 +481,73 @@ async function load() {
 
 function addTier(project) {
   if (!ranks[project]) ranks[project] = []
-  ranks[project].push({ key: `r${ranks[project].length + 1}`, label: '', max: 0, color: '#93BC37' })
+  const used = new Set(ranks[project].map((t) => t.key))
+  let n = 1
+  while (used.has(`r${n}`)) n++
+  ranks[project].push({ key: `r${n}`, label: '', max: 0, color: '#93BC37' })
 }
 
 function resetRanks() {
+  localProjects.value = cloneDefaultProjects()
   buildLocalRanks(DEFAULT_RANKS)
-  toast.success('已恢复系统默认段位，点击「保存本节」生效')
+  toast.success('已恢复系统默认项目与段位，点击「保存本节」生效')
+}
+
+/* ---------- 项目新增 / 删除 ---------- */
+function openProjectEditor() {
+  Object.assign(newProject, { label: '', short: '', color: '#93BC37' })
+  projectEditorOpen.value = true
+}
+
+function confirmAddProject() {
+  const label = String(newProject.label || '').trim()
+  if (!label) {
+    toast.error('请填写项目名称')
+    return
+  }
+  const value = nextProjectValue(localProjects.value)
+  localProjects.value.push({ value, label, short: String(newProject.short || '').trim() || label.slice(0, 6), color: newProject.color })
+  ranks[value] = []
+  projectEditorOpen.value = false
+  toast.success(`已添加「${label}」，点击「保存本节」生效`)
+}
+
+function askDelete(kind, project, tierIndex = -1) {
+  const tierName = kind === 'tier' ? ranks[project.value]?.[tierIndex]?.label || '' : ''
+  confirmState.value = { kind, project, tierIndex, tierName }
+  confirmOpen.value = true
+}
+
+function closeConfirm() {
+  confirmOpen.value = false
+  confirmState.value = { kind: '', project: null, tierIndex: -1, tierName: '' }
+}
+
+function doDelete() {
+  const { kind, project, tierIndex } = confirmState.value
+  if (!project) return closeConfirm()
+  if (kind === 'project') {
+    localProjects.value = localProjects.value.filter((p) => p.value !== project.value)
+    delete ranks[project.value]
+    toast.success(`已删除「${project.label}」，点击「保存本节」生效`)
+  } else if (kind === 'tier' && ranks[project.value]) {
+    ranks[project.value].splice(tierIndex, 1)
+    toast.success('段位已删除，点击「保存本节」生效')
+  }
+  closeConfirm()
 }
 
 async function saveRanksSection() {
-  savingKey.value = 'cube.ranks'
+  savingRanks.value = true
   try {
+    await saveProjects(localProjects.value.map(({ value, label, short, color }) => ({ value, label, short, color })))
     await saveRanks(JSON.parse(JSON.stringify(ranks)))
-    recordAudit({ action: 'settings', targetType: 'settings', targetId: 'cube.ranks', summary: '保存魔方段位体系' })
-    toast.success('段位体系已保存')
+    recordAudit({ action: 'settings', targetType: 'settings', targetId: 'cube.ranks', summary: '保存魔方项目与段位体系' })
+    toast.success('项目与段位体系已保存，全站已生效')
   } catch (err) {
     toast.error(err.message)
   } finally {
-    savingKey.value = ''
+    savingRanks.value = false
   }
 }
 

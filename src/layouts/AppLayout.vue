@@ -51,6 +51,7 @@ import AppTabBar from '@/components/AppTabBar.vue'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/auth'
 import { ensureRanksLoaded } from '@/lib/ranks'
+import { ensureProjectsLoaded } from '@/lib/projects'
 
 const auth = useAuthStore()
 const configured = isSupabaseConfigured
@@ -76,7 +77,8 @@ onMounted(async () => {
   } catch {
     // 未登录或网络异常时使用默认文案
   }
-  // 段位体系可能已被后台自定义，提前加载供全站段位展示使用
+  // 项目列表与段位体系可能已被后台自定义，提前加载供全站展示使用
+  ensureProjectsLoaded()
   ensureRanksLoaded()
 })
 </script>

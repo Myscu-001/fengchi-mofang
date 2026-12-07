@@ -22,31 +22,36 @@ function cloneDefault() {
 export const DEFAULT_RANKS = cloneDefault()
 
 const ranksRef = ref(cloneDefault())
-let loaded = false
+/** 缓存 Promise 而非布尔标志：AppLayout 与设置页并发调用时，
+    后调用方必须等同一个请求完成，不能拿到默认段位 */
+let loadPromise = null
 
 /** 应用启动时调用一次：从 site_settings 读取 cube.ranks，存在则覆盖默认 */
 export function ensureRanksLoaded() {
-  if (loaded) return Promise.resolve(ranksRef.value)
-  loaded = true
-  return getSetting('cube.ranks', null)
-    .then((db) => {
-      if (db && typeof db === 'object' && Object.keys(db).length) {
-        const merged = cloneDefault()
-        for (const k of Object.keys(merged)) {
-          if (Array.isArray(db[k]) && db[k].length) {
-            merged[k] = db[k].map((t, i) => ({
-              key: t.key || `r${i + 1}`,
-              label: (t.label ?? '').trim() || '段位',
-              max: Number(t.max) || 0,
-              color: t.color || '#93BC37',
-            }))
+  if (!loadPromise) {
+    loadPromise = getSetting('cube.ranks', null)
+      .then((db) => {
+        if (db && typeof db === 'object' && Object.keys(db).length) {
+          // 以数据库实际内容为准（不再只遍历默认项目）——否则后台新增的项目段位
+          // 会在下次加载时被静默丢弃。默认项仍作为兜底保留在 merged 里。
+          const merged = cloneDefault()
+          for (const k of Object.keys(db)) {
+            if (Array.isArray(db[k]) && db[k].length) {
+              merged[k] = db[k].map((t, i) => ({
+                key: t.key || `r${i + 1}`,
+                label: (t.label ?? '').trim() || '段位',
+                max: Number(t.max) || 0,
+                color: t.color || '#93BC37',
+              }))
+            }
           }
+          ranksRef.value = merged
         }
-        ranksRef.value = merged
-      }
-      return ranksRef.value
-    })
-    .catch(() => ranksRef.value)
+        return ranksRef.value
+      })
+      .catch(() => ranksRef.value)
+  }
+  return loadPromise
 }
 
 /** 某项目的全部段位（由易到难），用于展示进度条 / 编辑 */
@@ -94,9 +99,7 @@ function cleanRanks(ranks) {
 export async function saveRanks(ranks) {
   const clean = cleanRanks(ranks)
   await saveSetting('cube.ranks', clean, '魔方段位阈值（按项目最佳平均成绩 Ao5 的秒数）')
-  ranksRef.value = cloneDefault()
-  for (const k of Object.keys(ranksRef.value)) {
-    if (clean[k]?.length) ranksRef.value[k] = clean[k]
-  }
+  // 直接以保存内容为准，不再从默认表起步 —— 新增项目的段位必须能被全站读到
+  ranksRef.value = clean
   return clean
 }

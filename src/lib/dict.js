@@ -1,4 +1,5 @@
 /** 业务字典：状态文案与配色（配合 Tailwind 类名使用） */
+import { reactive } from 'vue'
 
 /**
  * 单个资源文件的上传上限。
@@ -56,26 +57,32 @@ export const STUDENT_LEVEL_OPTIONS = ['新手', '入门', '熟练', '竞速']
 /**
  * 魔方项目字典。学员成绩按项目独立存储与统计。
  * value 与数据库 cube_project 枚举保持一致；color 用于成绩趋势图与标识。
+ *
+ * ★ 2026-12-07 起改为响应式数组：管理员在「站点配置 → 魔方段位体系」可增删/改名/改色。
+ * 内容由 @/lib/projects 的 ensureProjectsLoaded() 在启动时从 site_settings.cube.projects 覆盖。
+ * 全站所有 import 处拿到的是同一个数组引用，因此项目变动后自动联动，无需逐页改造。
  */
-export const CUBE_PROJECTS = [
+export const CUBE_PROJECTS = reactive([
   { value: '2x2', label: '二阶', short: '2×2', color: '#EA625F' },
   { value: '3x3', label: '三阶', short: '3×3', color: '#F2A024' },
   { value: '4x4', label: '四阶', short: '4×4', color: '#34B4E2' },
   { value: '5x5', label: '五阶', short: '5×5', color: '#9B6FE0' },
   { value: 'pyraminx', label: '金字塔', short: 'PYRA', color: '#93BC37' },
   { value: 'skewb', label: '斜转', short: 'SKEWB', color: '#E8709A' },
-]
+])
+
+/** 动态取值：不能用静态数组常量，否则新增项目后 isCubeProject 判定不到 */
+export function cubeProjectValues() {
+  return CUBE_PROJECTS.map((p) => p.value)
+}
 
 export function cubeProjectMeta(value) {
   return CUBE_PROJECTS.find((p) => p.value === value) || null
 }
 
-/** 全部魔方项目的枚举值（顺序与 CUBE_PROJECTS 一致） */
-export const CUBE_PROJECT_VALUES = CUBE_PROJECTS.map((p) => p.value)
-
 /** 判断某个标签是否代表「适用魔方项目」（资源以项目枚举值作为标签存储） */
 export function isCubeProject(value) {
-  return CUBE_PROJECT_VALUES.includes(value)
+  return CUBE_PROJECTS.some((p) => p.value === value)
 }
 
 /**
