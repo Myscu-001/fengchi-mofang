@@ -105,6 +105,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import UiModal from '@/components/UiModal.vue'
 import UiButton from '@/components/UiButton.vue'
 import { parseCsv, downloadCsv, toCsv } from '@/lib/csv'
+import { CUBE_PROJECTS } from '@/lib/dict'
 import { listStudentOptions, createStudent, buildStudentCsv } from '@/api/students'
 import { createScore } from '@/api/scores'
 import { useToastStore } from '@/stores/toast'
@@ -122,9 +123,30 @@ const importing = ref(false)
 const result = ref('')
 const studentOptions = ref([])
 
-const PROJECT_ALIAS = {
+/**
+ * 项目别名 → 项目 value。
+ * ★ 动态从 CUBE_PROJECTS 生成，后台新增的项目（如六阶/移棱）也能被 Excel 导入识别。
+ * 每个项目同时接受：中文名、value 标识、简称三种写法（大小写不敏感由 lookup 处理）。
+ * 保留旧别名兜底，避免历史 Excel 里的旧写法失效。
+ */
+const LEGACY_PROJECT_ALIAS = {
   三阶: '3x3', 二阶: '2x2', 四阶: '4x4', 五阶: '5x5', 金字塔: 'pyraminx', 斜转: 'skewb',
-  '3x3': '3x3', '2x2': '2x2', '4x4': '4x4', '5x5': '5x5', pyraminx: 'pyraminx', skewb: 'skewb',
+}
+const projectAlias = computed(() => {
+  const map = { ...LEGACY_PROJECT_ALIAS }
+  for (const p of CUBE_PROJECTS) {
+    map[p.label] = p.value
+    map[p.value] = p.value
+    if (p.short) map[p.short] = p.value
+  }
+  return map
+})
+function lookupProject(raw) {
+  const key = String(raw || '').trim()
+  if (projectAlias.value[key]) return projectAlias.value[key]
+  // 大小写不敏感兜底（p1 / P1、pyraminx / PYRAMINX）
+  const found = Object.entries(projectAlias.value).find(([k]) => k.toLowerCase() === key.toLowerCase())
+  return found ? found[1] : undefined
 }
 
 const validCount = computed(() => previewRows.value.filter((r) => !r.error).length)
@@ -242,7 +264,7 @@ function buildPreview(text) {
       headers.forEach((h, i) => (obj[h] = r[i] ?? ''))
       const name = (obj['学员姓名'] || obj['姓名'] || '').trim()
       const projectRaw = (obj['魔方项目'] || '').trim()
-      const project = PROJECT_ALIAS[projectRaw]
+      const project = lookupProject(projectRaw)
       const date = (obj['日期'] || '').trim()
       const timesRaw = (obj['单次时间'] || '').trim()
       const avgRaw = (obj['平均成绩'] || obj['平均成绩(秒)'] || '').trim()

@@ -9,6 +9,23 @@ import { supabase, errorMessage, TABLES } from '@/lib/supabase'
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000
 
 /**
+ * 统计各魔方项目已有的成绩条数（只读）。
+ * 用途：站点配置删除项目时，明确告知老板该项目下已有多少条成绩记录。
+ * 用 select('project') 拉全量再前端分组 —— 比 N 次 count 请求省往返（新加坡库延迟高）。
+ * @returns {Object} { '3x3': 12, 'p1': 3, ... }
+ */
+export async function scoreCountsByProject() {
+  const { data, error } = await supabase.from(TABLES.scores).select('project')
+  if (error) throw new Error(errorMessage(error, '加载成绩统计失败'))
+  const counts = {}
+  for (const r of data || []) {
+    if (!r.project) continue
+    counts[r.project] = (counts[r.project] || 0) + 1
+  }
+  return counts
+}
+
+/**
  * 根据 5 次单次时间计算 Ao5 平均成绩与单次最佳（含 DNF 规则，见 PRD 4.3）。
  * @param {Array<{value:number|null,is_dnf:boolean}>} attempts
  */

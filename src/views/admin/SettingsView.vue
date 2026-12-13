@@ -395,6 +395,7 @@ import UiField from '@/components/UiField.vue'
 import UiLoading from '@/components/UiLoading.vue'
 import UiSheet from '@/components/UiSheet.vue'
 import { listSettings, saveSetting } from '@/api/settings'
+import { scoreCountsByProject } from '@/api/scores'
 import { CUBE_PROJECTS } from '@/lib/dict'
 import {
   ensureProjectsLoaded,
@@ -429,6 +430,7 @@ const projectEditorOpen = ref(false)
 const newProject = reactive({ label: '', short: '', color: '#93BC37' })
 const confirmOpen = ref(false)
 const confirmState = ref({ kind: '', project: null, tierIndex: -1, tierName: '' })
+const scoreCounts = ref({}) // 各项目已有成绩条数，删除确认时提示影响面
 
 const confirmTitle = computed(() =>
   confirmState.value.kind === 'project'
@@ -440,11 +442,18 @@ const confirmDesc = computed(() =>
     ? '项目将从全站下拉、统计与学员档案中移除（已有成绩记录不会被删除）'
     : '该段位将从该项目的段位体系中移除，学员段位评定会随之调整',
 )
-const confirmWarning = computed(() =>
-  confirmState.value.kind === 'project'
-    ? `删除「${confirmState.value.project?.label || ''}」后，该项目下的 ${ranks[confirmState.value.project?.value]?.length || 0} 个段位配置会一并移除。已录入的成绩记录仍保留在数据库中，但该项目不再出现在统计与档案的项目列表里。此操作不可撤销，请在点击「保存本节」前确认。`
-    : '段位删除后，已达成的学员将按剩余段位重新评定。请确认不再需要这个段位。',
-)
+const confirmWarning = computed(() => {
+  if (confirmState.value.kind !== 'project') {
+    return '段位删除后，已达成的学员将按剩余段位重新评定。请确认不再需要这个段位。'
+  }
+  const pv = confirmState.value.project?.value
+  const scoreCount = scoreCounts.value[pv] || 0
+  const tierCount = ranks[pv]?.length || 0
+  const scoreHint = scoreCount
+    ? `⚠️ 该项目下已有 ${scoreCount} 条成绩记录 —— 这些记录不会被删除，但删除项目后将无法在界面上查看/录入，只能在数据库里看到。`
+    : '该项目下暂无成绩记录。'
+  return `删除「${confirmState.value.project?.label || ''}」后，该项目下的 ${tierCount} 个段位配置会一并移除。${scoreHint} 此操作不可撤销，请在点击「保存本节」前确认。`
+})
 
 function buildLocalRanks(src) {
   // 先清掉旧键，避免删除项目后残留幽灵段位
@@ -472,6 +481,8 @@ async function load() {
     await ensureProjectsLoaded()
     buildLocalProjects()
     buildLocalRanks(await ensureRanksLoaded())
+    // 成绩条数仅用于删除确认提示，加载失败不影响配置页正常使用
+    scoreCountsByProject().then((c) => (scoreCounts.value = c)).catch(() => {})
   } catch (err) {
     toast.error(err.message)
   } finally {
